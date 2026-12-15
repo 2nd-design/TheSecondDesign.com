@@ -1,0 +1,369 @@
+---
+import Layout from '~/layouts/PageLayout.astro';
+
+const metadata = {
+  title: 'Beyond the Blueprint attendance · The Second Design',
+  description: 'Who shows up, when they show up and how the sessions are rated, for the 2026-27 Beyond the Blueprint season.',
+  robots: { index: false, follow: false },
+};
+
+// MOCK-UP DATA. Snapshot of the BTB Attendance 2026-27 sheet taken 15 Dec 2026, aggregated only (no names, no emails).
+// Ratings come from the session notes doc. A live version would be fed from the sheet.
+const asOf = '15 December 2026';
+const enrolled = 143;
+
+const topics = [
+  { n: 1, name: 'Shitty First Drafts', color: '#a78bfa' },
+  { n: 2, name: 'Understanding Agency', color: '#60a5fa' },
+  { n: 3, name: 'Agency in Action', color: '#34d399' },
+  { n: 4, name: 'Navigating Your Future', color: '#fbbf24' },
+  { n: 5, name: 'Understanding System Design', color: '#f472b6' },
+];
+
+// attended = people in the call (staff excluded). full = stayed 45+ minutes (only known where a Meet log exists).
+// ratings = poll votes for scores 10, 9, 8, 7 and 6 or below.
+const sessions = [
+  { date: '8 Sep', topic: 1, attended: 16, full: null, ratings: [8, 2, 2, 0, 1] },
+  { date: '15 Sep', topic: 1, attended: 25, full: null, ratings: [7, 0, 4, 0, 0] },
+  { date: '22 Sep', topic: 1, attended: 14, full: null, ratings: [3, 0, 3, 0, 0] },
+  { date: '29 Sep', topic: 1, attended: 13, full: null, ratings: [3, 3, 0, 0, 0] },
+  { date: '6 Oct', topic: 1, attended: 12, full: null, ratings: [4, 4, 3, 0, 0] },
+  { date: '13 Oct', topic: 2, attended: 18, full: null, ratings: [3, 1, 1, 2, 0] },
+  { date: '20 Oct', topic: 2, attended: 15, full: null, ratings: [4, 4, 3, 0, 0] },
+  { date: '27 Oct', topic: 2, attended: 31, full: null, ratings: [6, 6, 4, 0, 0] },
+  { date: '3 Nov', topic: 2, attended: 18, full: null, ratings: [5, 3, 2, 1, 0] },
+  { date: '10 Nov', topic: 3, attended: 17, full: 17, ratings: [6, 3, 0, 1, 0] },
+  { date: '17 Nov', topic: 3, attended: 25, full: 19, ratings: [4, 4, 4, 3, 0] },
+  { date: '8 Dec', topic: 3, attended: 11, full: 8, ratings: [3, 1, 0, 2, 0] },
+];
+
+// Students by number of topics completed (45+ minutes in the call, or a Metabase check-in for early sessions).
+const byTopicsDone = [
+  { label: '0 topics', count: 40, color: '#f87171' },
+  { label: '1 topic', count: 40, color: '#fb923c' },
+  { label: '2 topics', count: 31, color: '#fbbf24' },
+  { label: '3 topics', count: 32, color: '#34d399' },
+  { label: '4 topics', count: 0, color: '#34d399' },
+  { label: 'All 5', count: 0, color: '#34d399' },
+];
+const finishedPerTopic = [79, 75, 56, 0, 0];
+
+// Pooled across the three Meet-logged sessions (10 Nov, 17 Nov, 8 Dec), 53 people.
+const arrivals = [
+  { label: '7:50 to 7:54', count: 20 },
+  { label: '7:55 to 7:59', count: 13 },
+  { label: '8:00 to 8:04', count: 20 },
+];
+const stayed = [
+  { label: 'Under 15 min', count: 4 },
+  { label: '15 to 29', count: 1 },
+  { label: '30 to 44', count: 4 },
+  { label: '45 to 59', count: 4 },
+  { label: '60 to 74', count: 4 },
+  { label: '75 to 89', count: 11 },
+  { label: '90+', count: 25 },
+];
+const dropOffs = [
+  { label: 'Never dropped', count: 33 },
+  { label: 'Once', count: 14 },
+  { label: '2 or 3 times', count: 6 },
+];
+
+const atRisk = 87;
+const onTrack = enrolled - atRisk;
+const campuses = { total: 72, none: 10, some: 62 };
+const roles = [
+  { label: 'Campus Leads', avg: 1.83, n: 72 },
+  { label: 'Learning Coordinators', avg: 0.93, n: 71 },
+];
+
+const topicColor = (n: number) => topics[n - 1].color;
+const totalCheckins = sessions.reduce((a, s) => a + s.attended, 0);
+const avgAttendance = Math.round(totalCheckins / sessions.length);
+const scoreVals = [10, 9, 8, 7, 6];
+const avgRating = (r: number[]) => {
+  const n = r.reduce((a, b) => a + b, 0);
+  return n ? r.reduce((a, c, i) => a + c * scoreVals[i], 0) / n : 0;
+};
+const allVotes = sessions.reduce((a, s) => a + s.ratings.reduce((x, y) => x + y, 0), 0);
+const overallRating =
+  sessions.reduce((a, s) => a + s.ratings.reduce((x, c, i) => x + c * scoreVals[i], 0), 0) / allVotes;
+const ratingColors = ['#34d399', '#6ee7b7', '#fbbf24', '#fb923c', '#f87171'];
+
+// Attendance chart geometry
+const W = 760;
+const H = 260;
+const padL = 36;
+const padB = 40;
+const padT = 16;
+const maxA = 35;
+const bw = (W - padL) / sessions.length;
+const y = (v: number) => padT + (H - padT - padB) * (1 - v / maxA);
+
+const kpis = [
+  { label: 'Enrolled', value: enrolled, sub: '72 campuses', accent: 'text-violet-400' },
+  { label: 'Sessions run', value: sessions.length, sub: 'since 8 Sep', accent: 'text-blue-400' },
+  { label: 'Avg in the call', value: avgAttendance, sub: 'per session', accent: 'text-emerald-400' },
+  { label: 'Avg rating', value: overallRating.toFixed(1), sub: `${allVotes} poll votes`, accent: 'text-amber-400' },
+  { label: 'Graduated', value: 0, sub: 'of 143 so far', accent: 'text-pink-400' },
+  { label: 'At risk', value: atRisk, sub: 'cannot finish all 5', accent: 'text-red-400' },
+];
+const maxBy = Math.max(...byTopicsDone.map((b) => b.count));
+const maxArr = Math.max(...arrivals.map((b) => b.count));
+const maxStay = Math.max(...stayed.map((b) => b.count));
+const maxDrop = Math.max(...dropOffs.map((b) => b.count));
+
+const segments = [
+  {
+    title: 'Never showed up',
+    count: 40,
+    color: 'border-red-500/40',
+    accent: 'text-red-400',
+    note: 'Nudge: you have not attended a single session. Show the cohort average and the next date.',
+  },
+  {
+    title: 'Attended one topic',
+    count: 40,
+    color: 'border-orange-500/40',
+    accent: 'text-orange-400',
+    note: 'Nudge: you are 1 of 5 in. Tell them which topics they missed and that they cannot graduate without them.',
+  },
+  {
+    title: 'Two topics done',
+    count: 31,
+    color: 'border-amber-500/40',
+    accent: 'text-amber-400',
+    note: 'Nudge: encourage them to keep the streak, Agency in Action is the next one.',
+  },
+  {
+    title: 'Three topics done',
+    count: 32,
+    color: 'border-emerald-500/40',
+    accent: 'text-emerald-400',
+    note: 'On track. Remind them T4 and T5 are what stand between them and the certificate.',
+  },
+];
+---
+
+<Layout metadata={metadata}>
+  <section class="relative overflow-hidden bg-slate-950 pt-24 pb-10">
+    <div class="absolute inset-0 pointer-events-none">
+      <div class="absolute top-0 right-1/4 w-[520px] h-[520px] bg-violet-500/10 rounded-full blur-[120px]"></div>
+      <div class="absolute bottom-0 left-1/4 w-[320px] h-[320px] bg-emerald-500/10 rounded-full blur-[100px]"></div>
+    </div>
+    <div class="relative container max-w-4xl mx-auto px-5 sm:px-6">
+      <p class="text-xs font-bold uppercase tracking-widest text-violet-400 mb-4">Real World Ready · Beyond the Blueprint</p>
+      <h1 class="text-4xl md:text-5xl font-bold text-white leading-tight mb-4">2026-27 attendance</h1>
+      <p class="text-lg text-slate-300 leading-relaxed max-w-2xl">
+        Who shows up, when they show up, and how each session landed. A session counts for a student when they stay in the call for at least 45 minutes.
+      </p>
+      <p class="mt-4 text-sm text-slate-400">
+        Mock-up with data as of {asOf}. Counts only, no names or emails. Graduation needs all 5 topics.
+      </p>
+    </div>
+  </section>
+
+  <div class="bg-slate-950">
+    <div class="container max-w-4xl mx-auto px-5 sm:px-6 pb-28 space-y-10">
+
+      <!-- KPIs -->
+      <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+        {kpis.map((k) => (
+          <div class="rounded-2xl bg-white/[0.04] border border-white/10 p-5">
+            <p class="text-xs font-bold uppercase tracking-widest text-slate-400">{k.label}</p>
+            <p class={`mt-2 text-4xl font-bold ${k.accent}`}>{k.value}</p>
+            <p class="mt-1 text-sm text-slate-400">{k.sub}</p>
+          </div>
+        ))}
+      </div>
+
+      <!-- Attendance per session -->
+      <section class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-7">
+        <h2 class="text-xl sm:text-2xl font-bold text-white">Attendance, session by session</h2>
+        <p class="mt-1 text-[15px] text-slate-400">Bar colour is the topic. The dark inner bar is people who stayed 45+ minutes, available once the Meet log started (10 Nov).</p>
+        <div class="mt-5 overflow-x-auto">
+          <svg viewBox={`0 0 ${W} ${H}`} class="w-full min-w-[620px]" role="img" aria-label="Attendance per session">
+            {[0, 10, 20, 30].map((t) => (
+              <g>
+                <line x1={padL} x2={W} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,0.08)" />
+                <text x={padL - 8} y={y(t) + 4} text-anchor="end" font-size="11" fill="#94a3b8">{t}</text>
+              </g>
+            ))}
+            {sessions.map((s, i) => {
+              const x = padL + i * bw + bw * 0.16;
+              const w = bw * 0.68;
+              return (
+                <g>
+                  <rect x={x} y={y(s.attended)} width={w} height={y(0) - y(s.attended)} rx="4" fill={topicColor(s.topic)} opacity="0.9" />
+                  {s.full !== null && (
+                    <rect x={x + w * 0.22} y={y(s.full)} width={w * 0.56} height={y(0) - y(s.full)} rx="3" fill="rgba(2,6,23,0.55)" />
+                  )}
+                  <text x={x + w / 2} y={y(s.attended) - 6} text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">{s.attended}</text>
+                  <text x={x + w / 2} y={H - padB + 18} text-anchor="middle" font-size="11" fill="#94a3b8">{s.date}</text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+        <div class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-300">
+          {topics.slice(0, 3).map((t) => (
+            <span class="inline-flex items-center gap-2"><span class="h-3 w-3 rounded-sm" style={`background:${t.color}`}></span>T{t.n} {t.name}</span>
+          ))}
+          <span class="inline-flex items-center gap-2 text-slate-500"><span class="h-3 w-3 rounded-sm border border-slate-600"></span>T4 and T5 not yet run</span>
+        </div>
+        <p class="mt-4 text-sm text-slate-400">
+          Early dates (8 Sep to 3 Nov) come from Metabase check-ins, so there is no minutes check. 24 Nov had no session. 15 Dec (today) is topic 3 again and the log fills in after about 10 PM.
+        </p>
+      </section>
+
+      <!-- Funnel -->
+      <section class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-7">
+        <h2 class="text-xl sm:text-2xl font-bold text-white">How far each student has got</h2>
+        <p class="mt-1 text-[15px] text-slate-400">
+          {atRisk} of {enrolled} can no longer finish all five because topics 1 and 2 have no session left this season. {onTrack} are still on track.
+        </p>
+        <div class="mt-6 space-y-3">
+          {byTopicsDone.map((b) => (
+            <div class="flex items-center gap-3">
+              <span class="w-20 shrink-0 text-sm text-slate-300">{b.label}</span>
+              <div class="flex-1 h-7 rounded-md bg-white/[0.04] overflow-hidden">
+                <div class="h-full rounded-md" style={`width:${(b.count / maxBy) * 100}%;background:${b.color}`}></div>
+              </div>
+              <span class="w-10 shrink-0 text-right text-sm font-bold text-white">{b.count}</span>
+            </div>
+          ))}
+        </div>
+        <div class="mt-8 grid grid-cols-5 gap-3">
+          {topics.map((t, i) => (
+            <div class="rounded-xl bg-white/[0.04] border border-white/10 p-3 text-center">
+              <p class="text-xs font-bold" style={`color:${t.color}`}>T{t.n}</p>
+              <p class="mt-1 text-2xl font-bold text-white">{finishedPerTopic[i]}</p>
+              <p class="mt-1 text-[11px] leading-tight text-slate-400">{t.name}</p>
+            </div>
+          ))}
+        </div>
+        <p class="mt-3 text-sm text-slate-400">Students who finished each topic. T4 and T5 start once they are scheduled.</p>
+      </section>
+
+      <!-- When people show up -->
+      <section class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-7">
+        <h2 class="text-xl sm:text-2xl font-bold text-white">When people show up, and how long they stay</h2>
+        <p class="mt-1 text-[15px] text-slate-400">Pooled across the three Meet-logged sessions (10 Nov, 17 Nov, 8 Dec): 53 people. Sessions start at 8:00 PM and the list window opens at 7:50.</p>
+        <div class="mt-6 grid md:grid-cols-3 gap-8">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-widest text-blue-400 mb-3">First join</p>
+            <div class="space-y-2.5">
+              {arrivals.map((b) => (
+                <div>
+                  <div class="flex justify-between text-sm text-slate-300"><span>{b.label}</span><span class="font-bold text-white">{b.count}</span></div>
+                  <div class="mt-1 h-2.5 rounded bg-white/[0.05]"><div class="h-full rounded bg-blue-400" style={`width:${(b.count / maxArr) * 100}%`}></div></div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p class="text-xs font-bold uppercase tracking-widest text-emerald-400 mb-3">Minutes in the call</p>
+            <div class="space-y-2.5">
+              {stayed.map((b, i) => (
+                <div>
+                  <div class="flex justify-between text-sm text-slate-300"><span>{b.label}</span><span class="font-bold text-white">{b.count}</span></div>
+                  <div class="mt-1 h-2.5 rounded bg-white/[0.05]"><div class={`h-full rounded ${i < 3 ? 'bg-red-400' : 'bg-emerald-400'}`} style={`width:${(b.count / maxStay) * 100}%`}></div></div>
+                </div>
+              ))}
+            </div>
+            <p class="mt-3 text-xs text-slate-500">Red is under the 45 minute mark, so no credit.</p>
+          </div>
+          <div>
+            <p class="text-xs font-bold uppercase tracking-widest text-amber-400 mb-3">Drop-offs and rejoins</p>
+            <div class="space-y-2.5">
+              {dropOffs.map((b) => (
+                <div>
+                  <div class="flex justify-between text-sm text-slate-300"><span>{b.label}</span><span class="font-bold text-white">{b.count}</span></div>
+                  <div class="mt-1 h-2.5 rounded bg-white/[0.05]"><div class="h-full rounded bg-amber-400" style={`width:${(b.count / maxDrop) * 100}%`}></div></div>
+                </div>
+              ))}
+            </div>
+            <p class="mt-3 text-xs text-slate-500">Each rejoin lands in the waiting room.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Ratings -->
+      <section class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-7">
+        <h2 class="text-xl sm:text-2xl font-bold text-white">How each session was rated</h2>
+        <p class="mt-1 text-[15px] text-slate-400">End-of-session poll, scored out of 10. Overall {overallRating.toFixed(1)} from {allVotes} votes. About {Math.round((allVotes / totalCheckins) * 100)}% of attendees vote.</p>
+        <div class="mt-6 space-y-2.5">
+          {sessions.map((s) => {
+            const n = s.ratings.reduce((a, b) => a + b, 0);
+            return (
+              <div class="flex items-center gap-3">
+                <span class="w-14 shrink-0 text-sm text-slate-300">{s.date}</span>
+                <div class="flex-1 flex h-6 rounded-md overflow-hidden bg-white/[0.04]">
+                  {s.ratings.map((c, i) => c > 0 && (
+                    <div class="h-full" title={`${scoreVals[i]}${i === 4 ? ' or below' : ''}: ${c}`} style={`width:${(c / 10) * 100}%;background:${ratingColors[i]}`}></div>
+                  ))}
+                </div>
+                <span class="w-24 shrink-0 text-right text-sm text-slate-300"><strong class="text-white">{avgRating(s.ratings).toFixed(1)}</strong> · {n} votes</span>
+              </div>
+            );
+          })}
+        </div>
+        <div class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+          {['10', '9', '8', '7', '6 or below'].map((l, i) => (
+            <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style={`background:${ratingColors[i]}`}></span>{l}</span>
+          ))}
+        </div>
+        <p class="mt-3 text-xs text-slate-500">The 6 Oct poll was written down without labels in the notes, so its split is a best guess.</p>
+      </section>
+
+      <!-- Campuses -->
+      <section class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-7">
+        <h2 class="text-xl sm:text-2xl font-bold text-white">Campuses and roles</h2>
+        <div class="mt-5 grid md:grid-cols-2 gap-6">
+          <div>
+            <p class="text-sm text-slate-400">Campuses with at least one person who has attended</p>
+            <div class="mt-3 flex h-8 rounded-md overflow-hidden">
+              <div class="bg-emerald-400 flex items-center justify-center text-sm font-bold text-slate-950" style={`width:${(campuses.some / campuses.total) * 100}%`}>{campuses.some}</div>
+              <div class="bg-red-400 flex items-center justify-center text-sm font-bold text-slate-950" style={`width:${(campuses.none / campuses.total) * 100}%`}>{campuses.none}</div>
+            </div>
+            <p class="mt-2 text-xs text-slate-500">Green has someone in. Red: {campuses.none} campuses where nobody has attended any session.</p>
+          </div>
+          <div>
+            <p class="text-sm text-slate-400">Average topics completed, by role</p>
+            <div class="mt-3 space-y-3">
+              {roles.map((r) => (
+                <div>
+                  <div class="flex justify-between text-sm text-slate-300"><span>{r.label} ({r.n})</span><span class="font-bold text-white">{r.avg.toFixed(1)} of 5</span></div>
+                  <div class="mt-1 h-2.5 rounded bg-white/[0.05]"><div class="h-full rounded bg-violet-400" style={`width:${(r.avg / 5) * 100}%`}></div></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Graduation + nudges -->
+      <section class="rounded-2xl bg-white/[0.05] border border-white/10 border-l-4 border-l-violet-500 p-5 sm:p-7">
+        <p class="text-xs font-bold uppercase tracking-widest text-violet-400 mb-3">Graduation and follow-up</p>
+        <h2 class="text-xl sm:text-2xl font-bold text-white">Tinkerhub issues the certificate only to those who finish all five</h2>
+        <p class="mt-2 text-[15px] text-slate-300 leading-relaxed">
+          Today nobody has all five. The sheet already knows who is missing what, so each group below can get its own email. These are counts only. The full list stays in the sheet.
+        </p>
+        <div class="mt-6 grid sm:grid-cols-2 gap-4">
+          {segments.map((s) => (
+            <div class={`rounded-xl bg-white/[0.03] border ${s.color} p-4`}>
+              <div class="flex items-baseline justify-between">
+                <p class="text-white font-semibold">{s.title}</p>
+                <p class={`text-3xl font-bold ${s.accent}`}>{s.count}</p>
+              </div>
+              <p class="mt-2 text-sm leading-relaxed text-slate-300">{s.note}</p>
+            </div>
+          ))}
+        </div>
+        <p class="mt-5 text-sm text-slate-400">
+          Open question: {atRisk} students are missing a topic with no session left this season. To let them graduate, T1 and T2 would need a repeat.
+        </p>
+      </section>
+    </div>
+  </div>
+</Layout>
