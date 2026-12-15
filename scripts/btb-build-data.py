@@ -2,7 +2,7 @@
 """Builds src/data/btb-students.json (git-ignored) from the BTB Attendance sheet.
 Rule: a session counts when total minutes in the call (rejoins added up) >= 70.
 Under 70 but joined = 'partial' (Joined but didn't attend in full)."""
-import json, subprocess, collections, datetime, re, sys
+import json, subprocess, collections, datetime, re, sys, difflib
 SHEET = '1Jv49Tu17TKbd6DJNTkpcUYMIBCJoS4tNOJxTGZGsfdk'
 ACC = 'ea.gautham@gmail.com'
 THRESH = 70
@@ -67,6 +67,14 @@ for date in ('2026-11-10','2026-11-17','2026-12-08'):
         if r[2].strip() and not r[2].strip().lower().startswith(STAFF) and find(r[2]) != 'ignore' and r[6].isdigit(): mins_all.append(int(r[6]))
 edges = [(0,15,'Under 15 min'),(15,30,'15 to 29'),(30,45,'30 to 44'),(45,60,'45 to 59'),(60,70,'60 to 69'),(70,80,'70 to 79'),(80,90,'80 to 89'),(90,999,'90+')]
 stayed = [{'label':l,'count':sum(1 for m in mins_all if a<=m<b),'under':b<=70} for a,b,l in edges]
+def suggest(n):
+    n = n.strip().lower(); names = list(byname.keys())
+    hits = difflib.get_close_matches(n, names, n=1, cutoff=0.6)
+    if hits: return byname[hits[0]][0]
+    toks = [t for t in re.split(r'[^a-z]+', n) if len(t) > 2]
+    cand = [byname[k][0] for k in names if any(t in k.split() or k.startswith(t) for t in toks)]
+    return ' / '.join(cand[:2]) if cand else ''
+for u in unmatched: u['maybe'] = suggest(u['name'])
 students = []
 for r in body:
     t = cred[r[0]]; done = sum(1 for c in t if c and c['s'] in ('done','checkin'))

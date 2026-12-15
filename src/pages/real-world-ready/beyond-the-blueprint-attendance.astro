@@ -154,6 +154,11 @@ const cellLabel = (c: any) =>
       {render && (
         <Fragment>
           <span id="btb-start" hidden></span>
+          {unmatched.length > 0 && (
+            <a href="#unmatched" class="block rounded-2xl border border-amber-500/40 bg-amber-500/10 px-5 py-4 text-[15px] leading-relaxed text-amber-100 hover:bg-amber-500/15">
+              <strong class="text-amber-300">Not every attendee is matched yet.</strong> {unmatched.length} Meet joins have no roster student, and {unmatched.filter((u: any) => u.min >= THRESH).length} of them stayed {THRESH}+ minutes. Those students may show as absent below even though they attended. See the list at the bottom.
+            </a>
+          )}
 
       <!-- KPIs -->
       <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -404,7 +409,7 @@ const cellLabel = (c: any) =>
         </section>
       )}
 
-          <section class="rounded-2xl bg-amber-500/[0.06] border border-amber-500/30 p-5 sm:p-7">
+          <section id="unmatched" class="rounded-2xl bg-amber-500/[0.06] border border-amber-500/30 p-5 sm:p-7">
             <p class="text-xs font-bold uppercase tracking-widest text-amber-400 mb-3">Check before acting on this</p>
             <ul class="space-y-3 text-[15px] leading-relaxed text-slate-300 list-disc pl-5">
               <li>{unmatched.length} Meet joins could not be matched to a roster name, and {unmatched.filter((u: any) => u.min >= THRESH).length} of them stayed {THRESH}+ minutes. Those students may show as absent here when they attended. Tell me who each one is and I will add them.</li>
@@ -414,10 +419,10 @@ const cellLabel = (c: any) =>
             {unmatched.length > 0 && (
               <div class="mt-5 overflow-x-auto">
                 <table class="w-full text-sm">
-                  <thead class="text-left text-xs uppercase tracking-wider text-slate-400"><tr><th class="py-1.5 pr-4">Date</th><th class="py-1.5 pr-4">Name in Meet</th><th class="py-1.5">Minutes</th></tr></thead>
+                  <thead class="text-left text-xs uppercase tracking-wider text-slate-400"><tr><th class="py-1.5 pr-4">Date</th><th class="py-1.5 pr-4">Name in Meet</th><th class="py-1.5 pr-4">Minutes</th><th class="py-1.5">Possible roster match (a guess, not credited)</th></tr></thead>
                   <tbody class="divide-y divide-white/5">
                     {unmatched.map((u: any) => (
-                      <tr><td class="py-1.5 pr-4 text-slate-400">{u.date}</td><td class="py-1.5 pr-4 text-slate-100">{u.name}</td><td class={`py-1.5 ${u.min >= THRESH ? 'text-emerald-300' : 'text-amber-300'}`}>{u.min}</td></tr>
+                      <tr><td class="py-1.5 pr-4 text-slate-400">{u.date}</td><td class="py-1.5 pr-4 text-slate-100">{u.name}</td><td class={`py-1.5 pr-4 ${u.min >= THRESH ? 'text-emerald-300' : 'text-amber-300'}`}>{u.min}</td><td class="py-1.5 text-slate-400">{u.maybe || 'No obvious match'}</td></tr>
                     ))}
                   </tbody>
                 </table>
