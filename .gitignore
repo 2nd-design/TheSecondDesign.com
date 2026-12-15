@@ -22,3 +22,5 @@ pnpm-debug.log*
 pnpm-lock.yaml
 
 .astro
+# Student-level attendance data (personal data, never commit)
+src/data/btb-students.json
