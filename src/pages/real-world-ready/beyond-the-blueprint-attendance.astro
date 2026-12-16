@@ -359,6 +359,7 @@ const cellLabel = (c: any) =>
         </p>
       </section>
 
+      <span id="btb-names-start" hidden></span>
       {students.length > 0 && (
         <section class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-7">
           <h2 class="text-xl sm:text-2xl font-bold text-white">Every student</h2>
@@ -408,6 +409,7 @@ const cellLabel = (c: any) =>
           <p class="mt-3 text-xs text-slate-500">✓ stayed 70+ minutes in total. Pale ✓ is a Metabase check-in with no minutes check. ◐ joined but did not attend in full (under 70 minutes), so no credit. At risk means a topic is missing and no session is left for it.</p>
         </section>
       )}
+      <span id="btb-names-end" hidden></span>
 
           <section id="unmatched" class="rounded-2xl bg-amber-500/[0.06] border border-amber-500/30 p-5 sm:p-7">
             <p class="text-xs font-bold uppercase tracking-widest text-amber-400 mb-3">Check before acting on this</p>
@@ -416,8 +418,11 @@ const cellLabel = (c: any) =>
               <li>The sheet credits every student who checked in on 13 Oct to 3 Nov for both Understanding Agency and Agency in Action, on the same date ({finishedPerTopic[2]} topic 3 credits, most of them these). Confirm that is intended before anyone is told they are on track.</li>
               {liveSession && <li>15 Dec is still in progress, so its numbers will rise before the session ends. {partialStudents} students are shown as joined but not in full so far.</li>}
             </ul>
+          </section>
+          <span id="btb-names2-start" hidden></span>
             {unmatched.length > 0 && (
-              <div class="mt-5 overflow-x-auto">
+              <section class="rounded-2xl bg-amber-500/[0.06] border border-amber-500/30 p-5 sm:p-7 overflow-x-auto">
+              <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                   <thead class="text-left text-xs uppercase tracking-wider text-slate-400"><tr><th class="py-1.5 pr-4">Date</th><th class="py-1.5 pr-4">Name in Meet</th><th class="py-1.5 pr-4">Minutes</th><th class="py-1.5">Possible roster match (a guess, not credited)</th></tr></thead>
                   <tbody class="divide-y divide-white/5">
@@ -427,8 +432,9 @@ const cellLabel = (c: any) =>
                   </tbody>
                 </table>
               </div>
+              </section>
             )}
-          </section>
+          <span id="btb-names2-end" hidden></span>
           <span id="btb-end" hidden></span>
         </Fragment>
       )}
@@ -478,12 +484,45 @@ const cellLabel = (c: any) =>
         var html = await decrypt(pw);
         sessionStorage.setItem(KEY, pw);
         document.getElementById('btb-root').innerHTML = html;
-        initTable();
+        initNamesGate();
       } catch (e) {
         if (silent) { sessionStorage.removeItem(KEY); return; }
         var err = document.getElementById('btb-err');
         if (err) err.classList.remove('hidden');
       }
+    }
+    // Second lock: the student names live in their own encrypted file with their own password.
+    var KEY2 = 'btb-names-pw';
+    async function decryptNames(pw) {
+      var r = await fetch('/real-world-ready/btb-names.enc.json', { cache: 'no-cache' });
+      var j = await r.json();
+      var km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+      var key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(j.salt), iterations: j.iter, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(j.iv) }, key, b64(j.ct));
+      return new TextDecoder().decode(pt);
+    }
+    async function unlockNames(pw, silent) {
+      try {
+        var html = await decryptNames(pw);
+        sessionStorage.setItem(KEY2, pw);
+        var parts = html.split('<!--btb-split-->');
+        var slot = document.getElementById('btb-names-slot');
+        var slot2 = document.getElementById('btb-names2-slot');
+        if (slot) slot.outerHTML = parts[0];
+        if (slot2) slot2.outerHTML = parts[1] || '';
+        initTable();
+      } catch (e) {
+        if (silent) { sessionStorage.removeItem(KEY2); return; }
+        var err = document.getElementById('btb-names-err');
+        if (err) err.classList.remove('hidden');
+      }
+    }
+    function initNamesGate() {
+      var f = document.getElementById('btb-names-form');
+      if (!f) return;
+      f.addEventListener('submit', function (e) { e.preventDefault(); unlockNames(document.getElementById('btb-names-pw').value, false); });
+      var saved = sessionStorage.getItem(KEY2);
+      if (saved) unlockNames(saved, true);
     }
     var form = document.getElementById('btb-form');
     if (form) {
@@ -492,6 +531,7 @@ const cellLabel = (c: any) =>
       if (saved) unlock(saved, true);
     } else {
       initTable();
+      initNamesGate();
     }
   })();
 </script>
