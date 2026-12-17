@@ -26,7 +26,7 @@ const topics = [
 ];
 
 // attended = people in the call (staff excluded). full = stayed THRESH+ minutes (only known where a Meet log exists).
-// ratings = poll votes for scores 10, 9, 8, 7 and 6 or below. live = session still in progress or poll not in yet.
+// ratings = poll votes for scores 10, 9, 8, 7 and 6 or below. noPoll = session is over but its poll results are not in yet.
 const ms = D.sess ?? {};
 const sessions: any[] = [
   { date: '8 Sep', topic: 1, attended: 16, full: null, ratings: [8, 2, 2, 0, 1] },
@@ -41,9 +41,9 @@ const sessions: any[] = [
   { date: '10 Nov', topic: 3, attended: ms['2026-11-10']?.attended ?? 0, full: ms['2026-11-10']?.full ?? null, ratings: [6, 3, 0, 1, 0] },
   { date: '17 Nov', topic: 3, attended: ms['2026-11-17']?.attended ?? 0, full: ms['2026-11-17']?.full ?? null, ratings: [4, 4, 4, 3, 0] },
   { date: '8 Dec', topic: 3, attended: ms['2026-12-08']?.attended ?? 0, full: ms['2026-12-08']?.full ?? null, ratings: [3, 1, 0, 2, 0] },
-  { date: '15 Dec', topic: 3, attended: ms['2026-12-15']?.attended ?? 0, full: ms['2026-12-15']?.full ?? null, ratings: [0, 0, 0, 0, 0], live: true },
+  { date: '15 Dec', topic: 3, attended: ms['2026-12-15']?.attended ?? 0, full: ms['2026-12-15']?.full ?? null, ratings: [0, 0, 0, 0, 0], noPoll: true },
 ];
-const done = sessions.filter((s) => !s.live);
+const done = sessions;
 
 // Students by number of topics completed (THRESH+ minutes in the call, or a Metabase check-in for early sessions).
 const dist: number[] = D.byTopicsDone ?? [0, 0, 0, 0, 0, 0];
@@ -69,7 +69,7 @@ const campuses = { total: D.campuses?.total ?? 0, none: D.campuses?.none ?? 0, s
 const roles: any[] = D.roles ?? [];
 const unmatched: any[] = D.unmatched ?? [];
 const partialStudents: number = D.partialStudents ?? 0;
-const liveSession = sessions.find((s) => s.live);
+const noPollSession = sessions.find((s) => s.noPoll);
 
 const topicColor = (n: number) => topics[n - 1].color;
 const totalCheckins = done.reduce((a, s) => a + s.attended, 0);
@@ -82,7 +82,8 @@ const avgRating = (r: number[]) => {
 const allVotes = sessions.reduce((a, s) => a + s.ratings.reduce((x: number, y: number) => x + y, 0), 0);
 const overallRating =
   sessions.reduce((a, s) => a + s.ratings.reduce((x: number, c: number, i: number) => x + c * scoreVals[i], 0), 0) / (allVotes || 1);
-const ratedSessions = done;
+const ratedSessions = sessions.filter((s) => !s.noPoll);
+const ratedCheckins = ratedSessions.reduce((a, s) => a + s.attended, 0);
 const ratingColors = ['#34d399', '#6ee7b7', '#fbbf24', '#fb923c', '#f87171'];
 
 // Attendance chart geometry
@@ -174,7 +175,7 @@ const cellLabel = (c: any) =>
       <!-- Attendance per session -->
       <section class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-7">
         <h2 class="text-xl sm:text-2xl font-bold text-white">Attendance, session by session</h2>
-        <p class="mt-1 text-[15px] text-slate-400">Bar colour is the topic. The dark inner bar is people who stayed 70+ minutes in total, available once the Meet log started (3 Nov). The pale bar is today's session, still in progress.</p>
+        <p class="mt-1 text-[15px] text-slate-400">Bar colour is the topic. The dark inner bar is people who stayed 70+ minutes in total, available once the Meet log started (3 Nov).</p>
         <div class="mt-5 overflow-x-auto">
           <svg viewBox={`0 0 ${W} ${H}`} class="w-full min-w-[620px]" role="img" aria-label="Attendance per session">
             {[0, 10, 20, 30].map((t) => (
@@ -188,12 +189,12 @@ const cellLabel = (c: any) =>
               const w = bw * 0.68;
               return (
                 <g>
-                  <rect x={x} y={y(s.attended)} width={w} height={y(0) - y(s.attended)} rx="4" fill={topicColor(s.topic)} opacity={s.live ? '0.45' : '0.9'} />
+                  <rect x={x} y={y(s.attended)} width={w} height={y(0) - y(s.attended)} rx="4" fill={topicColor(s.topic)} opacity="0.9" />
                   {s.full !== null && (
                     <rect x={x + w * 0.22} y={y(s.full)} width={w * 0.56} height={y(0) - y(s.full)} rx="3" fill="rgba(2,6,23,0.55)" />
                   )}
                   <text x={x + w / 2} y={y(s.attended) - 6} text-anchor="middle" font-size="12" font-weight="700" fill="#e2e8f0">{s.attended}</text>
-                  <text x={x + w / 2} y={H - padB + 18} text-anchor="middle" font-size="11" fill="#94a3b8">{s.date}{s.live ? '*' : ''}</text>
+                  <text x={x + w / 2} y={H - padB + 18} text-anchor="middle" font-size="11" fill="#94a3b8">{s.date}{s.noPoll ? '*' : ''}</text>
                 </g>
               );
             })}
@@ -206,7 +207,7 @@ const cellLabel = (c: any) =>
           <span class="inline-flex items-center gap-2 text-slate-500"><span class="h-3 w-3 rounded-sm border border-slate-600"></span>T4 and T5 not yet run</span>
         </div>
         <p class="mt-4 text-sm text-slate-400">
-          Early dates (8 Sep to 3 Nov) come from Metabase check-ins, so there is no minutes check. 24 Nov had no session. * 15 Dec is still in progress: minutes keep adding up until it ends.
+          Early dates (8 Sep to 3 Nov) come from Metabase check-ins, so there is no minutes check. 24 Nov had no session. * 15 Dec has ended; its poll results are not in yet.
         </p>
       </section>
 
@@ -285,7 +286,7 @@ const cellLabel = (c: any) =>
       <!-- Ratings -->
       <section class="rounded-2xl bg-white/[0.03] border border-white/10 p-5 sm:p-7">
         <h2 class="text-xl sm:text-2xl font-bold text-white">How each session was rated</h2>
-        <p class="mt-1 text-[15px] text-slate-400">End-of-session poll, scored out of 10. Overall {overallRating.toFixed(1)} from {allVotes} votes. About {Math.round((allVotes / totalCheckins) * 100)}% of attendees vote.</p>
+        <p class="mt-1 text-[15px] text-slate-400">End-of-session poll, scored out of 10. Overall {overallRating.toFixed(1)} from {allVotes} votes. About {Math.round((allVotes / ratedCheckins) * 100)}% of attendees vote.</p>
         <div class="mt-6 space-y-2.5">
           {ratedSessions.map((s) => {
             const n = s.ratings.reduce((a, b) => a + b, 0);
@@ -416,7 +417,7 @@ const cellLabel = (c: any) =>
             <ul class="space-y-3 text-[15px] leading-relaxed text-slate-300 list-disc pl-5">
               <li>{unmatched.length} Meet joins could not be matched to a roster name, and {unmatched.filter((u: any) => u.min >= THRESH).length} of them stayed {THRESH}+ minutes. Those students may show as absent here when they attended. Tell me who each one is and I will add them.</li>
               <li>The sheet credits every student who checked in on 13 Oct to 3 Nov for both Understanding Agency and Agency in Action, on the same date ({finishedPerTopic[2]} topic 3 credits, most of them these). Confirm that is intended before anyone is told they are on track.</li>
-              {liveSession && <li>15 Dec is still in progress, so its numbers will rise before the session ends. {partialStudents} students are shown as joined but not in full so far.</li>}
+              {noPollSession && <li>{partialStudents} students are shown as joined but not in full across the sessions so far. The 15 Dec poll results are not in yet, so that session is left out of the ratings.</li>}
             </ul>
           </section>
           <span id="btb-names2-start" hidden></span>
